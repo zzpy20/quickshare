@@ -113,12 +113,20 @@ const STYLE = `
   }
   a.action-btn:hover { background: #dcdce1; }
   a.action-btn.small { padding: 5px 10px; font-size: 12px; }
-  #uploadTabs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .switch-label { font-size: 13px; font-weight: 500; margin: 20px 0 6px; }
+  #uploadTabs { display: flex; max-width: 420px; padding: 3px; border-radius: 11px; background: #e8e8ed; }
   .upload-tab {
-    padding: 6px 14px; border-radius: 999px; background: #e8e8ed; color: #1d1d1f;
-    font-size: 13px; cursor: pointer; border: none; font-weight: 500;
+    flex: 1; padding: 8px 6px; border-radius: 8px; background: none; color: #515154;
+    font-size: 14px; cursor: pointer; border: none; font-weight: 500; white-space: nowrap;
   }
-  .upload-tab.active { background: #0071e3; color: #fff; }
+  .upload-tab:hover { background: rgba(0,0,0,0.05); }
+  .upload-tab.active { background: #fff; color: #1d1d1f; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.18); }
+  @media (prefers-color-scheme: dark) {
+    #uploadTabs { background: #3a3a3c; }
+    .upload-tab { color: #aeaeb2; }
+    .upload-tab:hover { background: rgba(255,255,255,0.06); }
+    .upload-tab.active { background: #636366; color: #fff; }
+  }
   .tab-panel { display: none; margin-top: 16px; }
   .tab-panel.active { display: block; }
   #drop {
@@ -758,6 +766,23 @@ function navTabs(current) {
   ).join('') + '</nav>';
 }
 
+const UPLOAD_TABS_HTML = `
+  <div class="switch-label" id="uploadTabsLabel">What are you adding?</div>
+  <div id="uploadTabs" role="group" aria-labelledby="uploadTabsLabel">
+    <button type="button" class="upload-tab active" data-tab="files" aria-pressed="true">📁 Files</button>
+    <button type="button" class="upload-tab" data-tab="links" aria-pressed="false">🔗 Links</button>
+    <button type="button" class="upload-tab" data-tab="paste" aria-pressed="false">📝 Text</button>
+  </div>
+`;
+
+const LINK_BTN_JS = `
+function updateLinkBtn() {
+  const n = extractUrls(linksInput.value).length;
+  shareLinkBtn.textContent = n > 1 ? 'Create ' + n + ' share links' : 'Create share link';
+}
+linksInput.addEventListener('input', updateLinkBtn);
+`;
+
 const PAGE = `<!doctype html>
 <html lang="en">
 <head>
@@ -782,11 +807,7 @@ const PAGE = `<!doctype html>
   <label class="field-label" for="captionInput">Caption (optional)</label>
   <textarea id="captionInput" class="meta-input" placeholder="Add a note…" rows="4"></textarea>
 
-  <div id="uploadTabs" style="margin-top:20px;">
-    <button type="button" class="upload-tab active" data-tab="files">Upload files</button>
-    <button type="button" class="upload-tab" data-tab="links">Share links</button>
-    <button type="button" class="upload-tab" data-tab="paste">Save as page</button>
-  </div>
+  ${UPLOAD_TABS_HTML}
 
   <div id="filesPanel" class="tab-panel active">
     <div id="drop">Drop files here, or click to choose</div>
@@ -798,13 +819,13 @@ const PAGE = `<!doctype html>
   <div id="linksPanel" class="tab-panel">
     <label class="field-label" for="linksInput">Links (one per line)</label>
     <textarea id="linksInput" class="meta-input" placeholder="https://example.com" rows="2"></textarea>
-    <button type="button" id="shareLinkBtn" style="margin-top:10px;">Share link(s)</button>
+    <button type="button" id="shareLinkBtn" style="margin-top:10px;">Create share link</button>
   </div>
 
   <div id="pastePanel" class="tab-panel">
     <label class="field-label" for="pasteBox">Paste formatted text</label>
     <div id="pasteBox" class="meta-input" contenteditable="true" data-placeholder="Paste formatted text here…"></div>
-    <button type="button" id="savePasteBtn" style="margin-top:10px;">Save as page</button>
+    <button type="button" id="savePasteBtn" style="margin-top:10px;">Save &amp; get link</button>
   </div>
 
   <div id="list"></div>
@@ -827,7 +848,10 @@ function fmtSize(bytes) {
 
 const tabPanels = { files: $('filesPanel'), links: $('linksPanel'), paste: $('pastePanel') };
 function switchTab(tab) {
-  document.querySelectorAll('.upload-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.upload-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+    b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
+  });
   Object.entries(tabPanels).forEach(([key, el]) => el.classList.toggle('active', key === tab));
 }
 document.querySelectorAll('.upload-tab').forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
@@ -1038,6 +1062,7 @@ function handleLinks() {
       tagsInput.value = '';
       captionInput.value = '';
       linksInput.value = '';
+      updateLinkBtn();
       showToast('✓ ' + uploaded.length + ' link' + (uploaded.length === 1 ? '' : 's') + ' saved');
     })
     .catch((err) => {
@@ -1048,6 +1073,7 @@ function handleLinks() {
     });
 }
 shareLinkBtn.onclick = handleLinks;
+${LINK_BTN_JS}
 
 function derivePasteTitle(container) {
   const heading = container.querySelector('h1, h2, h3, h4, h5, h6');
@@ -1122,7 +1148,7 @@ function handlePastedContent() {
       tagsInput.value = '';
       captionInput.value = '';
       pasteBox.innerHTML = '';
-      showToast('✓ Saved as page');
+      showToast('✓ Text saved');
     })
     .catch((err) => {
       row.className = 'row error';
@@ -1206,11 +1232,7 @@ const QUICK_ADD_HTML = `
       <label class="field-label" for="captionInput">Caption (optional)</label>
       <textarea id="captionInput" class="meta-input" placeholder="Add a note…" rows="3"></textarea>
 
-      <div id="uploadTabs" style="margin-top:16px;">
-        <button type="button" class="upload-tab active" data-tab="files">Upload files</button>
-        <button type="button" class="upload-tab" data-tab="links">Share links</button>
-        <button type="button" class="upload-tab" data-tab="paste">Save as page</button>
-      </div>
+      ${UPLOAD_TABS_HTML}
 
       <div id="filesPanel" class="tab-panel active">
         <div id="drop">Drop files here, or click to choose</div>
@@ -1222,13 +1244,13 @@ const QUICK_ADD_HTML = `
       <div id="linksPanel" class="tab-panel">
         <label class="field-label" for="linksInput">Links (one per line)</label>
         <textarea id="linksInput" class="meta-input" placeholder="https://example.com" rows="2"></textarea>
-        <button type="button" id="shareLinkBtn" style="margin-top:10px;">Share link(s)</button>
+        <button type="button" id="shareLinkBtn" style="margin-top:10px;">Create share link</button>
       </div>
 
       <div id="pastePanel" class="tab-panel">
         <label class="field-label" for="pasteBox">Paste formatted text</label>
         <div id="pasteBox" class="meta-input" contenteditable="true" data-placeholder="Paste formatted text here…"></div>
-        <button type="button" id="savePasteBtn" style="margin-top:10px;">Save as page</button>
+        <button type="button" id="savePasteBtn" style="margin-top:10px;">Save text</button>
       </div>
     </div>
   </div>
@@ -1280,7 +1302,10 @@ function fmtSize(bytes) {
 
 const qaTabPanels = { files: $('filesPanel'), links: $('linksPanel'), paste: $('pastePanel') };
 function switchTab(tab) {
-  document.querySelectorAll('.upload-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.upload-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+    b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
+  });
   Object.entries(qaTabPanels).forEach(([key, el]) => el.classList.toggle('active', key === tab));
 }
 document.querySelectorAll('.upload-tab').forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
@@ -1424,11 +1449,13 @@ function handleLinks() {
     })
     .then(({ files: uploaded }) => {
       linksInput.value = '';
+      updateLinkBtn();
       quickAddDone(uploaded.length, 'link');
     })
     .catch((err) => qaSetMsg(err.message, true));
 }
 shareLinkBtn.onclick = handleLinks;
+${LINK_BTN_JS}
 
 function derivePasteTitle(container) {
   const heading = container.querySelector('h1, h2, h3, h4, h5, h6');
