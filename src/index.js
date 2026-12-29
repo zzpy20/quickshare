@@ -562,9 +562,13 @@ function classifyPreviewKind(contentType) {
   if (ct === 'application/pdf') return 'pdf';
   if (ct.startsWith('video/')) return 'video';
   if (ct.startsWith('audio/')) return 'audio';
+  if (ct.startsWith('text/html')) return 'page';
   if (ct.startsWith('text/') || ['application/json', 'application/javascript', 'application/xml'].includes(ct)) return 'text';
   return null;
 }
+// Saved pages are served from this site, so sandbox them away from the page showing them
+// and its stored password.
+const OWN_PAGE_SANDBOX = 'allow-popups allow-popups-to-escape-sandbox';
 let lightboxList = [];
 let lightboxIndex = -1;
 let lightboxToken = 0;
@@ -584,6 +588,8 @@ function showLightboxAt(i) {
     lightboxMedia.innerHTML = '<img alt="" src="' + escapeHtml(url) + '">';
   } else if (kind === 'pdf') {
     lightboxMedia.innerHTML = '<iframe src="' + escapeHtml(url) + '"></iframe>';
+  } else if (kind === 'page') {
+    lightboxMedia.innerHTML = '<iframe sandbox="' + OWN_PAGE_SANDBOX + '" src="' + escapeHtml(url) + '"></iframe>';
   } else if (kind === 'video') {
     lightboxMedia.innerHTML = '<video src="' + escapeHtml(url) + '" controls></video>';
   } else if (kind === 'audio') {
@@ -1725,7 +1731,10 @@ function confirmDialog(message, okLabel) {
   });
 }
 
-function openPreview(url) {
+function openPreview(url, ownPage) {
+  // Outside links are already isolated from this site and need their scripts.
+  if (ownPage) previewFrame.setAttribute('sandbox', OWN_PAGE_SANDBOX);
+  else previewFrame.removeAttribute('sandbox');
   previewFrame.src = url;
   previewOpenNew.href = url;
   previewOverlay.classList.add('open');
@@ -2417,6 +2426,7 @@ function render() {
         '<div class="meta">' + fmtSize(f.size) + ' · ' + fmtDate(f.uploaded) + '</div>' +
         '<a href="' + escapeHtml(full) + '" target="_blank" class="action-btn small">open</a>' +
         (isLink && f.linkTarget ? '<button type="button" class="secondary small preview-link" data-url="' + escapeHtml(f.linkTarget) + '">Preview</button>' : '') +
+        (isHtmlPage ? '<button type="button" class="secondary small preview-link" data-url="' + escapeHtml(full) + '" data-own-page="1">Preview</button>' : '') +
         (isHtmlPage ? '<button type="button" class="secondary small edit-page" data-key="' + key + '" data-url="' + escapeHtml(full) + '">Edit</button>' : '') +
         '<button class="secondary small copy-file" data-url="' + escapeHtml(f.linkTarget || full) + '">Copy links</button>' +
         '<button class="secondary small regen" data-key="' + key + '">Regenerate links</button>' +
@@ -2458,7 +2468,7 @@ function render() {
     btn.onclick = (e) => copyToClipboard(e.target, e.target.dataset.url);
   });
   groupsEl.querySelectorAll('.preview-link').forEach((btn) => {
-    btn.onclick = () => openPreview(btn.dataset.url);
+    btn.onclick = () => openPreview(btn.dataset.url, !!btn.dataset.ownPage);
   });
   groupsEl.querySelectorAll('.edit-page').forEach((btn) => {
     btn.onclick = () => openEditPage(btn.dataset.key, btn.dataset.url);
@@ -2494,6 +2504,11 @@ function render() {
   });
   groupsEl.querySelectorAll('.thumb').forEach((img) => {
     img.onclick = (e) => {
+      const clicked = allFiles.find((f) => f.key === e.target.dataset.key);
+      if (clicked && classifyPreviewKind(clicked.contentType) === 'page') {
+        openPreview(location.origin + clicked.url, true);
+        return;
+      }
       const { allFilteredFiles } = computeView();
       const previewable = allFilteredFiles.filter((f) => classifyPreviewKind(f.contentType));
       const idx = previewable.findIndex((f) => f.key === e.target.dataset.key);
