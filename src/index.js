@@ -127,6 +127,7 @@ const STYLE = `
     .upload-tab:hover { background: rgba(255,255,255,0.06); }
     .upload-tab.active { background: #636366; color: #fff; }
   }
+  #uploadFilesBtn.idle { opacity: 0.4; cursor: default; }
   .tab-panel { display: none; margin-top: 16px; }
   .tab-panel.active { display: block; }
   #drop {
@@ -766,13 +767,55 @@ function navTabs(current) {
   ).join('') + '</nav>';
 }
 
-const UPLOAD_TABS_HTML = `
+// The add form, shared by the upload page and the quick-add box.
+const addFormHtml = (saveTextLabel) => `
   <div class="switch-label" id="uploadTabsLabel">What are you adding?</div>
   <div id="uploadTabs" role="group" aria-labelledby="uploadTabsLabel">
     <button type="button" class="upload-tab active" data-tab="files" aria-pressed="true">📁 Files</button>
     <button type="button" class="upload-tab" data-tab="links" aria-pressed="false">🔗 Links</button>
     <button type="button" class="upload-tab" data-tab="paste" aria-pressed="false">📝 Text</button>
   </div>
+
+  <div class="tab-panel active" data-tab-content="files">
+    <div id="drop">Drop files here, or click to choose</div>
+    <input type="file" id="fileInput" multiple>
+    <div id="stagedList"></div>
+  </div>
+  <div class="tab-panel" data-tab-content="links">
+    <label class="field-label" for="linksInput">Links (one per line)</label>
+    <textarea id="linksInput" class="meta-input" placeholder="https://example.com" rows="2"></textarea>
+  </div>
+  <div class="tab-panel" data-tab-content="paste">
+    <label class="field-label" for="pasteBox">Paste formatted text</label>
+    <div id="pasteBox" class="meta-input" contenteditable="true" data-placeholder="Paste formatted text here…"></div>
+  </div>
+
+  <label class="field-label" for="captionInput">Caption (optional)</label>
+  <textarea id="captionInput" class="meta-input" placeholder="What is this for? The first line becomes the title." rows="3"></textarea>
+
+  <label class="field-label" for="tagsInput">Tags (optional, comma separated)</label>
+  <div class="field-wrap"><input type="text" id="tagsInput" class="meta-input" placeholder="e.g. tech, read-later"></div>
+
+  <div class="tab-panel active" data-tab-content="files"><button type="button" id="uploadFilesBtn" class="idle" aria-disabled="true">Upload files</button></div>
+  <div class="tab-panel" data-tab-content="links"><button type="button" id="shareLinkBtn">Create share link</button></div>
+  <div class="tab-panel" data-tab-content="paste"><button type="button" id="savePasteBtn">${saveTextLabel}</button></div>
+`;
+
+const SWITCH_TAB_JS = `
+function switchTab(tab) {
+  document.querySelectorAll('.upload-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+    b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
+  });
+  document.querySelectorAll('[data-tab-content]').forEach((el) => el.classList.toggle('active', el.dataset.tabContent === tab));
+}
+document.querySelectorAll('.upload-tab').forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
+
+function updateUploadBtn(n) {
+  uploadFilesBtn.classList.toggle('idle', !n);
+  uploadFilesBtn.setAttribute('aria-disabled', String(!n));
+  uploadFilesBtn.textContent = n ? 'Upload ' + n + ' file' + (n === 1 ? '' : 's') : 'Upload files';
+}
 `;
 
 const LINK_BTN_JS = `
@@ -801,32 +844,7 @@ const PAGE = `<!doctype html>
 
   ${AUTH_BLOCK_HTML}
 
-  <label class="field-label" for="tagsInput">Tags (comma separated)</label>
-  <div class="field-wrap"><input type="text" id="tagsInput" class="meta-input" placeholder="e.g. tech, read-later"></div>
-
-  <label class="field-label" for="captionInput">Caption (optional)</label>
-  <textarea id="captionInput" class="meta-input" placeholder="Add a note…" rows="4"></textarea>
-
-  ${UPLOAD_TABS_HTML}
-
-  <div id="filesPanel" class="tab-panel active">
-    <div id="drop">Drop files here, or click to choose</div>
-    <input type="file" id="fileInput" multiple>
-    <div id="stagedList"></div>
-    <button type="button" id="uploadFilesBtn" style="margin-top:10px;display:none;">Upload</button>
-  </div>
-
-  <div id="linksPanel" class="tab-panel">
-    <label class="field-label" for="linksInput">Links (one per line)</label>
-    <textarea id="linksInput" class="meta-input" placeholder="https://example.com" rows="2"></textarea>
-    <button type="button" id="shareLinkBtn" style="margin-top:10px;">Create share link</button>
-  </div>
-
-  <div id="pastePanel" class="tab-panel">
-    <label class="field-label" for="pasteBox">Paste formatted text</label>
-    <div id="pasteBox" class="meta-input" contenteditable="true" data-placeholder="Paste formatted text here…"></div>
-    <button type="button" id="savePasteBtn" style="margin-top:10px;">Save &amp; get link</button>
-  </div>
+  ${addFormHtml('Save &amp; get link')}
 
   <div id="list"></div>
 
@@ -846,15 +864,7 @@ function fmtSize(bytes) {
   return (bytes / 1024 / 1024).toFixed(1) + ' MB';
 }
 
-const tabPanels = { files: $('filesPanel'), links: $('linksPanel'), paste: $('pastePanel') };
-function switchTab(tab) {
-  document.querySelectorAll('.upload-tab').forEach((b) => {
-    b.classList.toggle('active', b.dataset.tab === tab);
-    b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
-  });
-  Object.entries(tabPanels).forEach(([key, el]) => el.classList.toggle('active', key === tab));
-}
-document.querySelectorAll('.upload-tab').forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
+${SWITCH_TAB_JS}
 
 function showBanner(msg, isError) {
   banner.textContent = msg;
@@ -939,8 +949,7 @@ function renderStagedList() {
   stagedList.querySelectorAll('.remove-staged').forEach((btn) => {
     btn.onclick = () => { stagedFiles.splice(Number(btn.dataset.i), 1); renderStagedList(); };
   });
-  uploadFilesBtn.style.display = stagedFiles.length ? 'inline-block' : 'none';
-  uploadFilesBtn.textContent = 'Upload ' + stagedFiles.length + ' file' + (stagedFiles.length === 1 ? '' : 's');
+  updateUploadBtn(stagedFiles.length);
 }
 
 function addFiles(fileList) {
@@ -1226,32 +1235,7 @@ const QUICK_ADD_HTML = `
 
       <div id="qaMsg"></div>
 
-      <label class="field-label" for="tagsInput">Tags (comma separated)</label>
-      <div class="field-wrap"><input type="text" id="tagsInput" class="meta-input" placeholder="e.g. tech, read-later"></div>
-
-      <label class="field-label" for="captionInput">Caption (optional)</label>
-      <textarea id="captionInput" class="meta-input" placeholder="Add a note…" rows="3"></textarea>
-
-      ${UPLOAD_TABS_HTML}
-
-      <div id="filesPanel" class="tab-panel active">
-        <div id="drop">Drop files here, or click to choose</div>
-        <input type="file" id="fileInput" multiple>
-        <div id="stagedList"></div>
-        <button type="button" id="uploadFilesBtn" style="margin-top:10px;display:none;">Upload</button>
-      </div>
-
-      <div id="linksPanel" class="tab-panel">
-        <label class="field-label" for="linksInput">Links (one per line)</label>
-        <textarea id="linksInput" class="meta-input" placeholder="https://example.com" rows="2"></textarea>
-        <button type="button" id="shareLinkBtn" style="margin-top:10px;">Create share link</button>
-      </div>
-
-      <div id="pastePanel" class="tab-panel">
-        <label class="field-label" for="pasteBox">Paste formatted text</label>
-        <div id="pasteBox" class="meta-input" contenteditable="true" data-placeholder="Paste formatted text here…"></div>
-        <button type="button" id="savePasteBtn" style="margin-top:10px;">Save text</button>
-      </div>
+      ${addFormHtml('Save text')}
     </div>
   </div>
 
@@ -1300,15 +1284,7 @@ function fmtSize(bytes) {
   return (bytes / 1024 / 1024).toFixed(1) + ' MB';
 }
 
-const qaTabPanels = { files: $('filesPanel'), links: $('linksPanel'), paste: $('pastePanel') };
-function switchTab(tab) {
-  document.querySelectorAll('.upload-tab').forEach((b) => {
-    b.classList.toggle('active', b.dataset.tab === tab);
-    b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
-  });
-  Object.entries(qaTabPanels).forEach(([key, el]) => el.classList.toggle('active', key === tab));
-}
-document.querySelectorAll('.upload-tab').forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
+${SWITCH_TAB_JS}
 
 function normalizeLinkUrl(raw) {
   let str = (raw || '').trim();
@@ -1369,8 +1345,7 @@ function renderStagedList() {
   stagedList.querySelectorAll('.remove-staged').forEach((btn) => {
     btn.onclick = () => { qaStagedFiles.splice(Number(btn.dataset.i), 1); renderStagedList(); };
   });
-  uploadFilesBtn.style.display = qaStagedFiles.length ? 'inline-block' : 'none';
-  uploadFilesBtn.textContent = 'Upload ' + qaStagedFiles.length + ' file' + (qaStagedFiles.length === 1 ? '' : 's');
+  updateUploadBtn(qaStagedFiles.length);
 }
 
 function addFiles(fileList) {
