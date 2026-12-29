@@ -2728,6 +2728,12 @@ async function startCaptionEdit(container, keys, currentCaption) {
       showBanner('Failed to save caption' + (keys.length > 1 ? ' on ' + failed + ' of ' + keys.length + ' files' : ''), true);
       return;
     }
+    const wanted = input.value.trim();
+    if (files.every((f) => !f.captionFull && f.caption !== wanted)) {
+      // Only links can keep the overflow, so leave the text here to be shortened.
+      showBanner('Too long for a file caption: only the first ' + files[0].caption.length + ' of ' + wanted.length + ' characters were saved. Shorten it and save again.', true);
+      return;
+    }
     showBanner('', false);
     render();
   };
@@ -3181,23 +3187,27 @@ function clampCaption(raw) {
   let result = '';
   let bytes = 0;
   let chars = 0;
+  let wide = false;
   for (const ch of str) {
     if (chars >= CAPTION_MAX_CHARS) break;
     const chBytes = encoder.encode(ch).length;
     if (bytes + chBytes > CAPTION_MAX_BYTES) break;
+    // R2 counts a metadata value at 2 bytes per UTF-16 unit, English letters included,
+    // as soon as it holds one character outside Latin-1 (e.g. Chinese or an emoji).
+    wide = wide || ch.codePointAt(0) > 0xff;
+    if (wide && (result.length + ch.length) * 2 > CAPTION_MAX_BYTES) break;
     result += ch;
     bytes += chBytes;
     chars++;
   }
+  // A wide character can only be reached while the text so far still fits at 2 bytes per
+  // unit, so the result is always within budget whichever way R2 counts it.
   return result;
 }
 
 function captionOverflows(raw) {
   const str = (raw || '').trim();
-  if (!str) return false;
-  if (str.length > CAPTION_MAX_CHARS) return true;
-  const encoder = new TextEncoder();
-  return encoder.encode(str).length > CAPTION_MAX_BYTES;
+  return clampCaption(str) !== str;
 }
 
 function wrapCaptionHtml(text) {
