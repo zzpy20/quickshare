@@ -124,6 +124,10 @@ const STYLE = `
   }
   button:hover { background: #0077ed; }
   button.secondary { background: #e8e8ed; color: #1d1d1f; }
+  button.secondary:hover, .tag-chip:hover, .type-chip:hover { background: #dcdce1; }
+  .tag-chip.active:hover, .type-chip.active:hover { background: #0077ed; }
+  .file-row button.del { color: #d70015; }
+  .file-row button.del:hover { background: #ffe5e7; }
   a.action-btn {
     display: inline-flex; align-items: center; padding: 10px 16px; border-radius: 10px;
     background: #e8e8ed; color: #1d1d1f; font-size: 14px; font-weight: 500; text-decoration: none;
@@ -601,7 +605,7 @@ function showLightboxAt(i) {
       if (myToken !== lightboxToken) return;
       const pre = document.createElement('pre');
       pre.textContent = text.length > TEXT_PREVIEW_LIMIT
-        ? text.slice(0, TEXT_PREVIEW_LIMIT) + '\\n\\n… truncated, use "open" to see the full file'
+        ? text.slice(0, TEXT_PREVIEW_LIMIT) + '\\n\\n… truncated, use "Open" to see the full file'
         : text;
       lightboxMedia.innerHTML = '';
       lightboxMedia.appendChild(pre);
@@ -1022,8 +1026,8 @@ function renderUploadResults(rows, uploaded, batchUrl, batchLabel) {
     row.className = 'row';
     row.innerHTML =
       '<div class="name">' + escapeHtml(u.name) + '</div>' +
-      '<a href="' + escapeHtml(full) + '" target="_blank" class="action-btn">open</a>' +
-      '<button class="secondary copy-btn" data-url="' + escapeHtml(u.linkTarget || full) + '">Copy links</button>';
+      '<a href="' + escapeHtml(full) + '" target="_blank" class="action-btn">Open</a>' +
+      '<button class="secondary copy-btn" data-url="' + escapeHtml(u.linkTarget || full) + '">Copy link</button>';
     row.querySelector('.copy-btn').onclick = (e) => copyToClipboard(e.target, e.target.dataset.url);
   });
   if (batchUrl) {
@@ -1032,8 +1036,8 @@ function renderUploadResults(rows, uploaded, batchUrl, batchLabel) {
     brow.className = 'row batch';
     brow.innerHTML =
       '<div class="name">📦 these ' + uploaded.length + ' ' + (batchLabel || 'files') + ' together</div>' +
-      '<a href="' + full + '" target="_blank" class="action-btn">open</a>' +
-      '<button class="secondary copy-btn" data-url="' + full + '">Copy links</button>';
+      '<a href="' + full + '" target="_blank" class="action-btn">Open</a>' +
+      '<button class="secondary copy-btn" data-url="' + full + '">Copy link</button>';
     brow.querySelector('.copy-btn').onclick = (e) => copyToClipboard(e.target, e.target.dataset.url);
     list.prepend(brow);
   }
@@ -1236,7 +1240,7 @@ function batchPage(id, manifest) {
         preview +
         '<div style="display:flex;align-items:center;gap:10px;">' +
         '<div class="name">' + nameDisplay + '</div>' +
-        '<a href="' + url + '" target="_blank" class="action-btn">open</a>' +
+        '<a href="' + url + '" target="_blank" class="action-btn">Open</a>' +
         '</div></div>'
       );
     })
@@ -1625,7 +1629,7 @@ const ADMIN_PAGE = `<!doctype html>
   <div id="previewOverlay">
     <div id="previewBox">
       <div id="previewHead">
-        <a id="previewOpenNew" href="#" target="_blank" rel="noopener" class="secondary small">Open in new tab</a>
+        <a id="previewOpenNew" href="#" target="_blank" rel="noopener" class="action-btn small">Open in new tab</a>
         <button type="button" id="previewClose" class="secondary small">Close</button>
       </div>
       <iframe id="previewFrame"></iframe>
@@ -1914,6 +1918,9 @@ let currentPage = 1;
 const PAGE_SIZE = 20;
 const selected = new Set();
 
+function fileCount(n) { return n + (n === 1 ? ' file' : ' files'); }
+function entryCount(n) { return n + (n === 1 ? ' entry' : ' entries'); }
+
 function allKnownTags() {
   const tagSet = new Set();
   allFiles.forEach((f) => (f.tags || []).forEach((t) => tagSet.add(t)));
@@ -2000,7 +2007,7 @@ function saveTagRename(oldTag, newTagRaw) {
         f.tags = [...new Set(f.tags.map((t) => (t === oldTag ? newTag : t)))];
       });
       if (activeTag === oldTag) activeTag = newTag;
-      showBanner('Renamed "' + oldTag + '" to "' + newTag + '" on ' + count + ' file(s).', false);
+      showBanner('Renamed "' + oldTag + '" to "' + newTag + '" on ' + fileCount(count) + '.', false);
       render();
       renderTagMgrList();
     })
@@ -2321,8 +2328,8 @@ function render() {
     activePeriod ? periodLabel(activePeriod) : null,
   ].filter(Boolean).join(' + ');
   resultsSummary.textContent = filterLabel
-    ? totalFileCount + ' file(s) match ' + filterLabel
-    : allFiles.length + ' file(s) total';
+    ? fileCount(totalFileCount) + (totalFileCount === 1 ? ' matches ' : ' match ') + filterLabel
+    : fileCount(allFiles.length);
   const outside = idsAnyTime.length - ids.length;
   if (activePeriod && totalGroups) {
     // While searching, say what the date filter is hiding.
@@ -2363,7 +2370,7 @@ function render() {
       ? batchHeadingHtml(id, byId[id]) +
         '<div class="group-head"><span class="type-badge">🗂️ Batch of ' + fullCount + shownHint + '</span>' +
         idBadge +
-        '<a href="/b/' + id + '" target="_blank">open batch</a>' +
+        '<a href="/b/' + id + '" target="_blank">Open batch</a>' +
         '<button class="secondary small copy-batch" data-url="' + location.origin + '/b/' + id + '">Copy batch link</button>' +
         '<button class="secondary small copy-batch-all" data-id="' + id + '">Copy all links</button>' +
         '<button class="secondary small email-batch" data-id="' + id + '">Email batch</button>' +
@@ -2424,12 +2431,12 @@ function render() {
         tagPills +
         addTagSlot +
         '<div class="meta">' + fmtSize(f.size) + ' · ' + fmtDate(f.uploaded) + '</div>' +
-        '<a href="' + escapeHtml(full) + '" target="_blank" class="action-btn small">open</a>' +
+        '<a href="' + escapeHtml(full) + '" target="_blank" class="action-btn small">Open</a>' +
         (isLink && f.linkTarget ? '<button type="button" class="secondary small preview-link" data-url="' + escapeHtml(f.linkTarget) + '">Preview</button>' : '') +
         (isHtmlPage ? '<button type="button" class="secondary small preview-link" data-url="' + escapeHtml(full) + '" data-own-page="1">Preview</button>' : '') +
         (isHtmlPage ? '<button type="button" class="secondary small edit-page" data-key="' + key + '" data-url="' + escapeHtml(full) + '">Edit</button>' : '') +
-        '<button class="secondary small copy-file" data-url="' + escapeHtml(f.linkTarget || full) + '">Copy links</button>' +
-        '<button class="secondary small regen" data-key="' + key + '">Regenerate links</button>' +
+        '<button class="secondary small copy-file" data-url="' + escapeHtml(f.linkTarget || full) + '">Copy link</button>' +
+        '<button class="secondary small regen" data-key="' + key + '">Regenerate link</button>' +
         (isBatch ? '' : '<button class="secondary small email-file" data-id="' + escapeHtml(f.id) + '">Email</button>') +
         '<button type="button" class="secondary small lock-toggle' + (f.locked ? ' active' : '') + '" data-id="' + escapeHtml(f.id) + '" data-locked="' + (f.locked ? '1' : '') + '" title="' + (f.locked ? 'Remove from locked folder' : 'Move to locked folder') + '">' + (f.locked ? 'Unlock' : 'Lock') + '</button>' +
         '<button type="button" class="secondary small archive-toggle' + (f.archived ? ' active' : '') + '" data-id="' + escapeHtml(f.id) + '" data-archived="' + (f.archived ? '1' : '') + '" title="' + (f.archived ? 'Unarchive this entry' : 'Archive this entry') + '">' + (f.archived ? 'Unarchive' : 'Archive') + '</button>' +
@@ -2575,14 +2582,14 @@ function updateBulkButton(visibleFiles) {
 
   if (touchedIds.size >= 1) {
     archiveBtn.style.display = 'inline-block';
-    archiveBtn.textContent = (activeArchivedOnly ? 'Unarchive selected (' : 'Archive selected (') + touchedIds.size + ' entries)';
+    archiveBtn.textContent = (activeArchivedOnly ? 'Unarchive selected (' : 'Archive selected (') + entryCount(touchedIds.size) + ')';
   } else {
     archiveBtn.style.display = 'none';
   }
 
   if (touchedIds.size >= 1) {
     lockBtn.style.display = 'inline-block';
-    lockBtn.textContent = (activeLockedOnly ? 'Unlock selected (' : 'Lock selected (') + touchedIds.size + ' entries)';
+    lockBtn.textContent = (activeLockedOnly ? 'Unlock selected (' : 'Lock selected (') + entryCount(touchedIds.size) + ')';
   } else {
     lockBtn.style.display = 'none';
   }
@@ -2610,7 +2617,7 @@ selectAllBox.onchange = () => {
 };
 
 bulkBtn.onclick = async () => {
-  const ok = await confirmDialog('Delete ' + selected.size + ' file(s)? This cannot be undone.');
+  const ok = await confirmDialog('Delete ' + fileCount(selected.size) + '? This cannot be undone.');
   if (!ok) return;
   deleteKeys([...selected]);
 };
@@ -2622,7 +2629,7 @@ archiveBtn.onclick = async () => {
   const verb = nextArchived ? 'Archive' : 'Unarchive';
 
   const ok = await confirmDialog(
-    verb + ' ' + touchedIds.length + ' entries (' + selected.size + ' file(s) total)?',
+    verb + ' ' + entryCount(touchedIds.length) + ' (' + fileCount(selected.size) + ' selected)?',
     verb
   );
   if (!ok) return;
@@ -2644,7 +2651,7 @@ lockBtn.onclick = async () => {
   const verb = nextLocked ? 'Lock' : 'Unlock';
 
   const ok = await confirmDialog(
-    verb + ' ' + touchedIds.length + ' entries (' + selected.size + ' file(s) total)?',
+    verb + ' ' + entryCount(touchedIds.length) + ' (' + fileCount(selected.size) + ' selected)?',
     verb
   );
   if (!ok) return;
@@ -2675,7 +2682,7 @@ combineBtn.onclick = async () => {
   const totalFiles = touchedIds.reduce((sum, id) => sum + byId[id].length, 0);
 
   const ok = await confirmDialog(
-    'Combine ' + touchedIds.length + ' entries (' + totalFiles + ' file(s) total) into one batch? ' +
+    'Combine ' + touchedIds.length + ' entries (' + fileCount(totalFiles) + ') into one batch? ' +
     'Everything will be merged into the oldest entry’s link.',
     'Combine'
   );
@@ -3535,7 +3542,7 @@ async function sendEntryEmail(env, origin, id, files) {
       '<div style="display:flex;align-items:center;gap:10px;">' +
       '<div style="flex:1;font-size:14px;color:#1d1d1f;">' + nameDisplay + '</div>' +
       '<a href="' + url + '" style="background:#e8e8ed;color:#1d1d1f;padding:6px 14px;border-radius:8px;' +
-      'font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;">open</a>' +
+      'font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;">Open</a>' +
       '</div></div>'
     );
   }).join('');
