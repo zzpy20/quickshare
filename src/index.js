@@ -47,7 +47,24 @@ const STYLE = `
   textarea.meta-input { font-family: inherit; resize: vertical; min-height: 44px; }
   #pasteBox { min-height: 88px; max-height: 50vh; overflow-y: auto; cursor: text; }
   #pasteBox:empty:before { content: attr(data-placeholder); color: #86868b; }
-  #searchBox { margin: 20px 0 0; }
+  #searchRow { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; }
+  #searchBox { flex: 1 1 220px; min-width: 0; }
+  #periodFilter {
+    padding: 10px 12px; border-radius: 10px; border: 1px solid #d2d2d7; background: #fff;
+    color: #1d1d1f; font-size: 14px; font-family: inherit; cursor: pointer;
+  }
+  #periodFilter.active { border-color: #0071e3; color: #0071e3; font-weight: 600; }
+  @media (prefers-color-scheme: dark) {
+    #periodFilter { background: #2c2c2e; color: #f5f5f7; border-color: #48484a; }
+    #periodFilter.active { border-color: #409cff; color: #409cff; }
+  }
+  .month-head { display: flex; align-items: baseline; gap: 8px; margin: 26px 0 10px; font-size: 17px; font-weight: 700; }
+  .month-head:first-child { margin-top: 4px; }
+  .month-head .count { font-size: 12px; font-weight: 500; color: #86868b; }
+  .month-head::after { content: ''; flex: 1; height: 1px; background: #d2d2d7; align-self: center; }
+  @media (prefers-color-scheme: dark) { .month-head::after { background: #38383a; } }
+  button.all-time-btn { background: none; border: none; padding: 0; color: #0071e3; font-size: inherit; }
+  button.all-time-btn:hover { background: none; text-decoration: underline; }
   .field-label { display: block; font-size: 13px; font-weight: 500; margin: 16px 0 6px; }
   #tagFilters { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; }
   .tag-chip {
@@ -1546,7 +1563,10 @@ const ADMIN_PAGE = `<!doctype html>
 
   ${AUTH_BLOCK_HTML}
 
-  <input type="search" id="searchBox" placeholder="Search filenames and captions…">
+  <div id="searchRow">
+    <input type="search" id="searchBox" placeholder="Search filenames and captions…">
+    <select id="periodFilter" aria-label="Filter by date added"><option value="">Any time</option></select>
+  </div>
 
   <div id="typeFilters"></div>
 
@@ -1880,6 +1900,7 @@ let activeType = 'all';
 let activeHighlightOnly = false;
 let activeArchivedOnly = false;
 let activeLockedOnly = false;
+let activePeriod = ''; // '' = any time, a PERIOD_PRESETS key, or a 'YYYY-MM' month
 let currentPage = 1;
 const PAGE_SIZE = 20;
 const selected = new Set();
@@ -2095,6 +2116,63 @@ function fileMatchesFilters(f) {
   return matchesSearch && matchesTag && matchesType && matchesHighlight;
 }
 
+const periodFilterEl = $('periodFilter');
+const PERIOD_PRESETS = {
+  d30: { label: 'Last 30 days', since: () => { const d = new Date(); d.setDate(d.getDate() - 30); return d; } },
+  d90: { label: 'Last 90 days', since: () => { const d = new Date(); d.setDate(d.getDate() - 90); return d; } },
+};
+
+function monthKey(time) {
+  const d = new Date(time);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+function periodLabel(period) {
+  if (PERIOD_PRESETS[period]) return PERIOD_PRESETS[period].label;
+  const [y, m] = period.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en', { month: 'long', year: 'numeric' });
+}
+function inPeriod(time, period) {
+  if (!period) return true;
+  const preset = PERIOD_PRESETS[period];
+  return preset ? time >= preset.since().getTime() : monthKey(time) === period;
+}
+function countByMonth(ids, timeById) {
+  const counts = {};
+  ids.forEach((id) => { const k = monthKey(timeById[id]); counts[k] = (counts[k] || 0) + 1; });
+  return counts;
+}
+
+function setPeriod(period) {
+  activePeriod = period;
+  currentPage = 1;
+  render();
+}
+periodFilterEl.onchange = () => setPeriod(periodFilterEl.value);
+
+// Counts follow the other filters, so each option shows what picking it would list.
+function renderPeriodFilter(idsAnyTime, timeById) {
+  const counts = countByMonth(idsAnyTime, timeById);
+  if (activePeriod && !PERIOD_PRESETS[activePeriod] && !counts[activePeriod]) counts[activePeriod] = 0;
+  const option = (value, label, n) => '<option value="' + value + '">' + label + ' (' + n + ')</option>';
+  periodFilterEl.innerHTML = '<option value="">Any time</option>' +
+    Object.keys(PERIOD_PRESETS).map((p) =>
+      option(p, periodLabel(p), idsAnyTime.filter((id) => inPeriod(timeById[id], p)).length)).join('') +
+    '<optgroup label="Month added">' +
+    Object.keys(counts).sort().reverse().map((k) => option(k, periodLabel(k), counts[k])).join('') +
+    '</optgroup>';
+  periodFilterEl.value = activePeriod;
+  periodFilterEl.classList.toggle('active', !!activePeriod);
+}
+
+function allTimeButton(label) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'all-time-btn';
+  btn.textContent = label;
+  btn.onclick = () => setPeriod('');
+  return btn;
+}
+
 function computeView() {
   const byId = {};
   allFiles.forEach((f) => { (byId[f.id] = byId[f.id] || []).push(f); });
@@ -2113,13 +2191,15 @@ function computeView() {
     displayById[id] = [...group].sort((a, b) => (b.highlighted ? 1 : 0) - (a.highlighted ? 1 : 0));
   });
 
-  let ids = Object.keys(byId).sort((a, b) => {
-    const da = Math.max(...byId[a].map((f) => new Date(f.uploaded).getTime()));
-    const db = Math.max(...byId[b].map((f) => new Date(f.uploaded).getTime()));
-    return db - da;
+  // An entry is dated by its newest file, so a batch always stays in one month.
+  const timeById = {};
+  Object.keys(byId).forEach((id) => {
+    timeById[id] = Math.max(...byId[id].map((f) => new Date(f.uploaded).getTime()));
   });
-
-  ids = ids.filter((id) => displayById[id].length > 0);
+  const idsAnyTime = Object.keys(byId)
+    .filter((id) => displayById[id].length > 0)
+    .sort((a, b) => timeById[b] - timeById[a]);
+  const ids = idsAnyTime.filter((id) => inPeriod(timeById[id], activePeriod));
 
   const totalGroups = ids.length;
   const totalPages = Math.max(1, Math.ceil(totalGroups / PAGE_SIZE));
@@ -2130,7 +2210,7 @@ function computeView() {
   const allFilteredFiles = ids.flatMap((id) => displayById[id]);
   const totalFileCount = ids.reduce((sum, id) => sum + displayById[id].length, 0);
 
-  return { byId, displayById, pageIds, visibleFiles, allFilteredFiles, totalGroups, totalPages, totalFileCount };
+  return { byId, displayById, timeById, idsAnyTime, ids, pageIds, visibleFiles, allFilteredFiles, totalGroups, totalPages, totalFileCount };
 }
 
 const TYPE_BADGE = {
@@ -2204,7 +2284,8 @@ function render() {
     return;
   }
 
-  const { byId, displayById, pageIds, visibleFiles, totalGroups, totalPages, totalFileCount } = computeView();
+  const { byId, displayById, timeById, idsAnyTime, ids, pageIds, visibleFiles, totalGroups, totalPages, totalFileCount } = computeView();
+  renderPeriodFilter(idsAnyTime, timeById);
 
   const filterLabel = [
     searchTerm ? '"' + searchBox.value.trim() + '"' : null,
@@ -2213,19 +2294,37 @@ function render() {
     activeHighlightOnly ? 'highlighted' : null,
     activeArchivedOnly ? 'archived' : null,
     activeLockedOnly ? 'locked' : null,
+    activePeriod ? periodLabel(activePeriod) : null,
   ].filter(Boolean).join(' + ');
   resultsSummary.textContent = filterLabel
     ? totalFileCount + ' file(s) match ' + filterLabel
     : allFiles.length + ' file(s) total';
+  const outside = idsAnyTime.length - ids.length;
+  if (activePeriod && totalGroups) {
+    // While searching, say what the date filter is hiding.
+    resultsSummary.append(' · ', allTimeButton(searchTerm && outside
+      ? 'Search all time (' + outside + ' more)'
+      : 'Show all time'));
+  }
 
   if (!totalGroups) {
-    groupsEl.innerHTML = '<p class="sub">No files match your search.</p>';
+    groupsEl.innerHTML = '<p class="sub">No files match your search' +
+      (activePeriod ? ' in ' + periodLabel(activePeriod).replace('Last', 'the last') : '') + '. </p>';
+    if (outside) {
+      groupsEl.firstChild.append(allTimeButton('Show ' + outside + ' from other dates'));
+    }
     paginationEl.innerHTML = '';
     updateBulkButton([]);
     return;
   }
 
-  groupsEl.innerHTML = pageIds.map((id) => {
+  const monthCounts = countByMonth(ids, timeById);
+  groupsEl.innerHTML = pageIds.map((id, i) => {
+    const month = monthKey(timeById[id]);
+    const monthHead = i === 0 || monthKey(timeById[pageIds[i - 1]]) !== month
+      ? '<h2 class="month-head">' + periodLabel(month) +
+        '<span class="count">' + monthCounts[month] + (monthCounts[month] === 1 ? ' entry' : ' entries') + '</span></h2>'
+      : '';
     const files = displayById[id];
     const fullCount = byId[id].length;
     const shownHint = files.length !== fullCount ? ' · ' + files.length + ' shown' : '';
@@ -2315,7 +2414,7 @@ function render() {
       );
     }).join('');
 
-    return '<div class="group t-' + groupType + '">' + head + rows + '</div>';
+    return monthHead + '<div class="group t-' + groupType + '">' + head + rows + '</div>';
   }).join('');
 
   groupsEl.querySelectorAll('.file-check').forEach((cb) => {
