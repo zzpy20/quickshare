@@ -2681,11 +2681,30 @@ function removeTag(key, tag) {
     .catch((err) => showBanner(err.message, true));
 }
 
-function startCaptionEdit(container, keys, currentCaption) {
-  const isLink = keys.every((key) => {
-    const f = allFiles.find((x) => x.key === key);
-    return !!(f && f.linkTarget);
-  });
+// The list only carries a shortened copy of a long caption; the full text is on its own page.
+async function fetchFullCaption(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error('Failed to load the full caption');
+  return new DOMParser().parseFromString(await r.text(), 'text/html').body.textContent;
+}
+
+async function startCaptionEdit(container, keys, currentCaption) {
+  const files = allFiles.filter((f) => keys.includes(f.key));
+  const longFile = files.find((f) => f.captionFull && f.captionUrl);
+  if (longFile) {
+    container.textContent = 'Loading full caption…';
+    try {
+      currentCaption = await fetchFullCaption(longFile.captionUrl);
+    } catch (err) {
+      // Never open the editor on the shortened copy: saving it would drop the rest.
+      showBanner('Could not load the full caption, so it was not opened for editing. Try again.', true);
+      if (container.isConnected) render();
+      return;
+    }
+    if (!container.isConnected) return; // list re-rendered while loading
+  }
+  // Only links can store a long caption; other files keep the first part of it.
+  const isLink = files.some((f) => f.linkTarget);
   const rows = isLink ? 8 : 3;
   const maxAttr = isLink ? '' : ' maxlength="1000"';
   const hint = '<div class="caption-hint">The first line becomes the title.' +
