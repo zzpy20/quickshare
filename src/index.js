@@ -1900,7 +1900,7 @@ let activeType = 'all';
 let activeHighlightOnly = false;
 let activeArchivedOnly = false;
 let activeLockedOnly = false;
-let activePeriod = ''; // '' = any time, a PERIOD_PRESETS key, or a 'YYYY-MM' month
+let activePeriod = ''; // '' = any time, a PERIOD_PRESETS key, a 'YYYY-MM' month, or a 'YYYY' year
 let currentPage = 1;
 const PAGE_SIZE = 20;
 const selected = new Set();
@@ -2129,12 +2129,13 @@ function monthKey(time) {
 function periodLabel(period) {
   if (PERIOD_PRESETS[period]) return PERIOD_PRESETS[period].label;
   const [y, m] = period.split('-').map(Number);
+  if (!m) return period;
   return new Date(y, m - 1, 1).toLocaleDateString('en', { month: 'long', year: 'numeric' });
 }
 function inPeriod(time, period) {
   if (!period) return true;
   const preset = PERIOD_PRESETS[period];
-  return preset ? time >= preset.since().getTime() : monthKey(time) === period;
+  return preset ? time >= preset.since().getTime() : monthKey(time).startsWith(period);
 }
 function countByMonth(ids, timeById) {
   const counts = {};
@@ -2150,16 +2151,30 @@ function setPeriod(period) {
 periodFilterEl.onchange = () => setPeriod(periodFilterEl.value);
 
 // Counts follow the other filters, so each option shows what picking it would list.
+// The newest year lists its months; earlier years are one line each, and picking one
+// also lists its months (a native select can't fold sections open by itself).
 function renderPeriodFilter(idsAnyTime, timeById) {
   const counts = countByMonth(idsAnyTime, timeById);
-  if (activePeriod && !PERIOD_PRESETS[activePeriod] && !counts[activePeriod]) counts[activePeriod] = 0;
+  const isDate = activePeriod && !PERIOD_PRESETS[activePeriod];
+  const activeYear = isDate ? activePeriod.slice(0, 4) : '';
+  // Keep the picked month or year listed even when the other filters leave it empty.
+  if (isDate && activePeriod.length > 4 && !counts[activePeriod]) counts[activePeriod] = 0;
+  const months = Object.keys(counts).sort().reverse();
+  const newestYear = monthKey(Math.max(...Object.values(timeById))).slice(0, 4);
+  const years = [...new Set([...months.map((k) => k.slice(0, 4)), activeYear])]
+    .filter((y) => y && y !== newestYear).sort().reverse();
+
   const option = (value, label, n) => '<option value="' + value + '">' + label + ' (' + n + ')</option>';
+  const monthOptions = (year, indent) => months.filter((k) => k.startsWith(year))
+    .map((k) => option(k, indent + periodLabel(k), counts[k])).join('');
+  const group = (label, options) => (options ? '<optgroup label="' + label + '">' + options + '</optgroup>' : '');
   periodFilterEl.innerHTML = '<option value="">Any time</option>' +
     Object.keys(PERIOD_PRESETS).map((p) =>
       option(p, periodLabel(p), idsAnyTime.filter((id) => inPeriod(timeById[id], p)).length)).join('') +
-    '<optgroup label="Month added">' +
-    Object.keys(counts).sort().reverse().map((k) => option(k, periodLabel(k), counts[k])).join('') +
-    '</optgroup>';
+    group(newestYear, monthOptions(newestYear, '')) +
+    group('Earlier years', years.map((y) =>
+      option(y, y, idsAnyTime.filter((id) => inPeriod(timeById[id], y)).length) +
+      (y === activeYear ? monthOptions(y, '&nbsp;&nbsp;&nbsp;') : '')).join(''));
   periodFilterEl.value = activePeriod;
   periodFilterEl.classList.toggle('active', !!activePeriod);
 }
