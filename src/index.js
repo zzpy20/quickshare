@@ -127,6 +127,10 @@ const STYLE = `
     .upload-tab:hover { background: rgba(255,255,255,0.06); }
     .upload-tab.active { background: #636366; color: #fff; }
   }
+  #captionNote { font-size: 13px; line-height: 1.4; color: #b25000; overflow-wrap: anywhere; }
+  #captionNote:not(:empty) { margin-top: 6px; }
+  #captionInput.over { border-color: #ff9500; }
+  @media (prefers-color-scheme: dark) { #captionNote { color: #ffb340; } }
   #uploadFilesBtn.idle { opacity: 0.4; cursor: default; }
   .tab-panel { display: none; margin-top: 16px; }
   .tab-panel.active { display: block; }
@@ -791,7 +795,8 @@ const addFormHtml = (saveTextLabel) => `
   </div>
 
   <label class="field-label" for="captionInput">Caption (optional)</label>
-  <textarea id="captionInput" class="meta-input" placeholder="What is this for? The first line becomes the title." rows="3"></textarea>
+  <textarea id="captionInput" class="meta-input" placeholder="What is this for? The first line becomes the title." rows="3" aria-describedby="captionNote"></textarea>
+  <div id="captionNote" role="status"></div>
 
   <label class="field-label" for="tagsInput">Tags (optional, comma separated)</label>
   <div class="field-wrap"><input type="text" id="tagsInput" class="meta-input" placeholder="e.g. tech, read-later"></div>
@@ -801,13 +806,33 @@ const addFormHtml = (saveTextLabel) => `
   <div class="tab-panel" data-tab-content="paste"><button type="button" id="savePasteBtn">${saveTextLabel}</button></div>
 `;
 
+const CAPTION_MAX_CHARS = 1000;
+const CAPTION_MAX_BYTES = 1500; // stay well under R2's ~2KB total custom-metadata cap
+
 const SWITCH_TAB_JS = `
+const CAPTION_MAX_CHARS = ${CAPTION_MAX_CHARS}, CAPTION_MAX_BYTES = ${CAPTION_MAX_BYTES};
+${clampCaption.toString()}
+
+// Links keep a long caption in full; files and saved text only keep what fits.
+function updateCaptionNote() {
+  const text = captionInput.value.trim();
+  const kept = clampCaption(text);
+  const isLinks = document.querySelector('.upload-tab.active').dataset.tab === 'links';
+  const over = !isLinks && kept !== text;
+  $('captionNote').textContent = over
+    ? '⚠️ Too long: only the first ' + kept.length + ' of ' + text.length + ' characters will be saved. It will be cut after “…' + kept.slice(-30).trim() + '”.'
+    : '';
+  captionInput.classList.toggle('over', over);
+}
+captionInput.addEventListener('input', updateCaptionNote);
+
 function switchTab(tab) {
   document.querySelectorAll('.upload-tab').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tab);
     b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
   });
   document.querySelectorAll('[data-tab-content]').forEach((el) => el.classList.toggle('active', el.dataset.tabContent === tab));
+  updateCaptionNote();
 }
 document.querySelectorAll('.upload-tab').forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
 
@@ -1023,7 +1048,7 @@ function uploadStagedFiles() {
     .then(({ files: uploaded, batchUrl }) => {
       renderUploadResults(rows, uploaded, batchUrl, 'files');
       tagsInput.value = '';
-      captionInput.value = '';
+      captionInput.value = ''; updateCaptionNote();
       stagedFiles = [];
       renderStagedList();
       showToast('✓ ' + uploaded.length + ' file' + (uploaded.length === 1 ? '' : 's') + ' uploaded');
@@ -1069,7 +1094,7 @@ function handleLinks() {
     .then(({ files: uploaded, batchUrl }) => {
       renderUploadResults(rows, uploaded, batchUrl, 'links');
       tagsInput.value = '';
-      captionInput.value = '';
+      captionInput.value = ''; updateCaptionNote();
       linksInput.value = '';
       updateLinkBtn();
       showToast('✓ ' + uploaded.length + ' link' + (uploaded.length === 1 ? '' : 's') + ' saved');
@@ -1155,7 +1180,7 @@ function handlePastedContent() {
     .then(({ files: uploaded, batchUrl }) => {
       renderUploadResults([row], uploaded, batchUrl, 'files');
       tagsInput.value = '';
-      captionInput.value = '';
+      captionInput.value = ''; updateCaptionNote();
       pasteBox.innerHTML = '';
       showToast('✓ Text saved');
     })
@@ -1365,7 +1390,7 @@ fileInput.onchange = () => { addFiles(fileInput.files); fileInput.value = ''; };
 
 function quickAddDone(count, label) {
   tagsInput.value = '';
-  captionInput.value = '';
+  captionInput.value = ''; updateCaptionNote();
   closeQuickAdd();
   showToast('✓ ' + count + ' ' + label + (count === 1 ? '' : 's') + ' added');
   load();
@@ -3179,9 +3204,7 @@ function dedupeFilename(used, filename) {
   return name;
 }
 
-const CAPTION_MAX_CHARS = 1000;
-const CAPTION_MAX_BYTES = 1500; // stay well under R2's ~2KB total custom-metadata cap
-
+// Also sent to the browser as source (see SWITCH_TAB_JS), so keep it self-contained.
 function clampCaption(raw) {
   const str = (raw || '').trim();
   if (!str) return '';
