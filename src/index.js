@@ -70,8 +70,9 @@ const STYLE = `
     font-size: 13px; line-height: 1; cursor: pointer; opacity: 0.55;
   }
   .file-tag button.tag-remove:hover { opacity: 1; background: none; }
-  .file-row .caption { width: 100%; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .file-row .caption .caption-text { font-style: italic; white-space: pre-line; }
+  .group .caption { width: 100%; display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; font-size: 13px; color: #515154; }
+  .group .caption .caption-text { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.45; }
+  @media (prefers-color-scheme: dark) { .group .caption { color: #aeaeb2; } }
   button.caption-add-btn {
     background: none; border: none; padding: 0; color: #0071e3; font-size: 12px;
     font-weight: 500; cursor: pointer;
@@ -177,16 +178,49 @@ const STYLE = `
   #bulkDelete { margin-left: auto; background: #ff3b30; }
   button.delete-batch { background: #ff3b30; color: #fff; }
   button.delete-batch:hover { background: #ff2d1f; }
-  .group { border: 1px solid #e5e5ea; border-radius: 12px; padding: 12px; margin-bottom: 14px; overflow: hidden; }
-  @media (prefers-color-scheme: dark) { .group { border-color: #38383a; } .file-row { border-top-color: #2c2c2e !important; } }
+  .t-image { --accent: #248a3d; }
+  .t-link { --accent: #0071e3; }
+  .t-pdf { --accent: #d70015; }
+  .t-video { --accent: #8944ab; }
+  .t-audio { --accent: #d30f45; }
+  .t-document { --accent: #b25000; }
+  .t-archive { --accent: #7f6545; }
+  .t-other { --accent: #6e6e73; }
+  .t-batch { --accent: #4f46e5; }
+  .group {
+    border: 1px solid #e5e5ea; border-left: 4px solid var(--accent, #e5e5ea); border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    .group { border-color: #38383a; border-left-color: var(--accent, #38383a); }
+    .file-row { border-top-color: #2c2c2e !important; }
+  }
+  .type-badge {
+    padding: 3px 10px; border-radius: 999px; font-weight: 600; color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  @media (prefers-color-scheme: dark) {
+    .type-badge { color: color-mix(in srgb, var(--accent) 45%, #fff); background: color-mix(in srgb, var(--accent) 35%, transparent); }
+  }
+  .batch-heading {
+    margin: -12px -14px 10px; padding: 12px 14px;
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+  }
+  @media (prefers-color-scheme: dark) { .batch-heading { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+  .entry-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .entry-title { font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+  .batch-heading .entry-title { font-size: 18px; margin-bottom: 3px; }
+  .entry-title.fallback { font-weight: 500; }
+  .entry-sub { font-size: 12px; color: #86868b; overflow-wrap: anywhere; }
+  .entry-sub a { color: #0071e3; }
   .group-head { display: flex; align-items: center; gap: 10px; row-gap: 6px; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; color: #86868b; }
+  .group-head a { color: #0071e3; }
   .entry-id { font-family: ui-monospace, monospace; color: #1d1d1f; font-weight: 600; }
   @media (prefers-color-scheme: dark) { .entry-id { color: #f5f5f7; } }
   .file-row { padding: 8px 0; font-size: 13px; border-top: 1px solid #f0f0f2; }
   .file-row:first-of-type { border-top: none; }
   .file-row-top { display: flex; align-items: center; gap: 10px; }
   .file-row-top input { flex-shrink: 0; }
-  .file-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .highlight-star {
     margin-left: 10px; flex-shrink: 0; background: none; border: none; padding: 0;
     width: 22px; font-size: 20px; line-height: 1; color: #c7c7cc; cursor: pointer;
@@ -217,6 +251,7 @@ const STYLE = `
   #lightboxMedia .lightbox-loading { color: #fff; opacity: 0.7; font-size: 14px; padding: 40px; }
   .thumb.type-tile-thumb { display: flex; align-items: center; justify-content: center; font-size: 20px; }
   @media (min-width: 900px) { .thumb.type-tile-thumb { font-size: 28px; } }
+  .file-row .thumb.type-tile-thumb { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   #lightboxInfo {
     background: rgba(28,28,30,0.85); color: #fff; border-radius: 10px;
     padding: 10px 16px; max-width: 90vw; text-align: center; font-size: 13px; cursor: text;
@@ -338,8 +373,6 @@ const STYLE = `
   .file-row-actions { display: flex; align-items: center; gap: 8px; row-gap: 6px; flex-wrap: wrap; margin-top: 6px; padding-left: 26px; }
   .file-row .meta { color: #86868b; font-size: 12px; flex-shrink: 0; }
   .file-row .meta.expiring { color: #ff9500; font-weight: 600; }
-  .file-row .meta.link-target { width: 100%; flex-basis: 100%; word-break: break-all; }
-  .file-row .meta.link-target a { color: #0071e3; }
   button.small { padding: 5px 10px; font-size: 12px; }
   #pagination { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 20px 0; font-size: 13px; }
   #pagination button:disabled { opacity: 0.4; cursor: default; }
@@ -2073,6 +2106,62 @@ function computeView() {
   return { byId, displayById, pageIds, visibleFiles, allFilteredFiles, totalGroups, totalPages, totalFileCount };
 }
 
+const TYPE_BADGE = {
+  image: '📷 Image', link: '🔗 Link', pdf: '📄 PDF', video: '🎬 Video', audio: '🎵 Audio',
+  document: '📝 Document', archive: '📦 Archive', other: '📁 File',
+};
+const TITLE_MAX = 100;
+
+// A caption's first line is the entry's title; the rest is its description.
+function splitCaption(caption) {
+  const text = (caption || '').trim();
+  const nl = text.indexOf('\\n');
+  const first = (nl === -1 ? text : text.slice(0, nl)).trim();
+  const rest = nl === -1 ? '' : text.slice(nl + 1).trim();
+  const chars = Array.from(first);
+  if (chars.length <= TITLE_MAX) return { title: first, desc: rest };
+  // Long opening paragraph: shorten the title and keep the full text as the description.
+  const cut = chars.slice(0, TITLE_MAX).join('');
+  const space = cut.lastIndexOf(' ');
+  return { title: (space > TITLE_MAX / 2 ? cut.slice(0, space) : cut) + '…', desc: text };
+}
+
+// Uploading a batch copies one caption onto every file, so a caption held by most of
+// the files describes the batch and is shown once, in its heading.
+function sharedCaption(files) {
+  const counts = new Map();
+  files.forEach((f) => { if (f.caption) counts.set(f.caption, (counts.get(f.caption) || 0) + 1); });
+  for (const [caption, n] of counts) {
+    if (n > 1 && n > files.length / 2) return caption;
+  }
+  return '';
+}
+
+function readMoreHtml(f) {
+  return f && f.captionFull && f.captionUrl
+    ? '<a class="caption-readmore" href="' + escapeHtml(f.captionUrl) + '" target="_blank" rel="noopener">Read more</a>'
+    : '';
+}
+
+function batchHeadingHtml(id, files) {
+  const shared = sharedCaption(files);
+  const anyCaption = files.some((f) => f.caption);
+  const { title, desc } = splitCaption(shared);
+  const fallback = files[0].name + (files.length > 1 ? ' + ' + (files.length - 1) + ' more' : '');
+  // Files with their own differing captions have no batch caption to edit; each row has its own.
+  const editBtn = shared || !anyCaption
+    ? '<button type="button" class="caption-add-btn batch-caption-btn" data-id="' + escapeHtml(id) + '">' +
+      (shared ? 'Edit caption' : '+ Describe this batch') + '</button>'
+    : '';
+  return '<div class="batch-heading">' +
+    '<div class="entry-title' + (shared ? '' : ' fallback') + '">' + escapeHtml(title || fallback) + '</div>' +
+    '<div class="caption">' +
+    (desc ? '<span class="caption-text">' + escapeHtml(desc) + '</span>' : '') +
+    (shared ? readMoreHtml(files.find((f) => f.caption === shared && f.captionFull)) : '') +
+    editBtn +
+    '</div></div>';
+}
+
 function render() {
   renderTypeFilters();
   renderTagFilters();
@@ -2118,8 +2207,11 @@ function render() {
     const batchLocked = isBatch && files.length > 0 && files.every((f) => f.locked);
     const idBadge = '<span class="entry-id">ID: ' + escapeHtml(id) + '</span>' +
       '<button type="button" class="secondary small copy-id" data-id="' + escapeHtml(id) + '">Copy ID</button>';
+    const batchCaption = isBatch ? sharedCaption(byId[id]) : '';
+    const groupType = isBatch ? 'batch' : classifyType(files[0].contentType);
     const head = isBatch
-      ? '<div class="group-head"><span>📦 batch of ' + fullCount + shownHint + '</span>' +
+      ? batchHeadingHtml(id, byId[id]) +
+        '<div class="group-head"><span class="type-badge">🗂️ Batch of ' + fullCount + shownHint + '</span>' +
         idBadge +
         '<a href="/b/' + id + '" target="_blank">open batch</a>' +
         '<button class="secondary small copy-batch" data-url="' + location.origin + '/b/' + id + '">Copy batch link</button>' +
@@ -2128,7 +2220,7 @@ function render() {
         '<button class="secondary small lock-batch' + (batchLocked ? ' active' : '') + '" data-id="' + id + '" data-locked="' + (batchLocked ? '1' : '') + '">' + (batchLocked ? 'Unlock batch' : 'Lock batch') + '</button>' +
         '<button class="secondary small archive-batch' + (batchArchived ? ' active' : '') + '" data-id="' + id + '" data-archived="' + (batchArchived ? '1' : '') + '">' + (batchArchived ? 'Unarchive batch' : 'Archive batch') + '</button>' +
         '<button class="secondary small delete-batch" data-id="' + id + '">Delete batch</button></div>'
-      : '<div class="group-head"><span>single file</span>' + idBadge + '</div>';
+      : '<div class="group-head"><span class="type-badge">' + TYPE_BADGE[groupType] + '</span>' + idBadge + '</div>';
 
     const rows = files.map((f) => {
       const full = location.origin + f.url;
@@ -2147,18 +2239,18 @@ function render() {
           : previewKind
             ? '<div class="thumb type-tile-thumb" data-key="' + key + '">' + (TYPE_TILE[classifyType(f.contentType)] || '📁') + '</div>'
             : '';
-      const nameDisplay = (isLink ? '🔗 ' : '') + escapeHtml(f.name);
-      const linkMeta = isLink && f.linkTarget
-        ? '<div class="meta link-target"><a href="' + escapeHtml(f.linkTarget) + '" target="_blank" rel="noopener">' + escapeHtml(f.linkTarget) + '</a></div>'
-        : '';
-      const readMoreLink = f.captionFull && f.captionUrl
-        ? '<a class="caption-readmore" href="' + escapeHtml(f.captionUrl) + '" target="_blank" rel="noopener">Read more</a>'
-        : '';
-      const captionInner = f.caption
-        ? '<span class="caption-text">📝 ' + escapeHtml(f.caption) + '</span>' + readMoreLink +
-          '<button type="button" class="caption-add-btn caption-edit-btn" data-key="' + key + '" data-caption="' + escapeHtml(f.caption) + '" title="Edit caption">Edit</button>'
-        : '<button type="button" class="caption-add-btn" data-key="' + key + '" data-caption="" title="Add caption">+ caption</button>';
-      const caption = '<div class="meta caption">' + captionInner + '</div>';
+      const inherited = !!batchCaption && f.caption === batchCaption;
+      const { title, desc } = inherited ? { title: '', desc: '' } : splitCaption(f.caption);
+      const titleHtml = escapeHtml(title || f.name);
+      const sub = isLink && f.linkTarget
+        ? '<div class="entry-sub">🔗 <a href="' + escapeHtml(f.linkTarget) + '" target="_blank" rel="noopener">' + escapeHtml(f.linkTarget) + '</a></div>'
+        : title ? '<div class="entry-sub">' + escapeHtml(f.name) + '</div>' : '';
+      const captionBtnLabel = inherited ? 'Caption this file separately' : f.caption ? 'Edit caption' : '+ Describe this';
+      const caption = '<div class="caption">' +
+        (desc ? '<span class="caption-text">' + escapeHtml(desc) + '</span>' : '') +
+        (inherited ? '' : readMoreHtml(f)) +
+        '<button type="button" class="caption-add-btn" data-key="' + key + '" data-caption="' + escapeHtml(f.caption || '') + '">' + captionBtnLabel + '</button>' +
+        '</div>';
       const tagPills = (f.tags || []).map((t) =>
         '<span class="file-tag">' + escapeHtml(t) +
         '<button type="button" class="tag-remove" data-key="' + key + '" data-tag="' + escapeHtml(t) + '" title="Remove tag">×</button>' +
@@ -2166,16 +2258,18 @@ function render() {
       ).join('');
       const addTagSlot = '<span class="tag-add-slot"><button type="button" class="caption-add-btn add-tag-btn" data-key="' + key + '" title="Add tag">+ tag</button></span>';
       return (
-        '<div class="file-row' + (f.highlighted ? ' highlighted' : '') + '">' +
+        '<div class="file-row t-' + classifyType(f.contentType) + (f.highlighted ? ' highlighted' : '') + '">' +
         '<div class="file-row-top">' +
         '<input type="checkbox" class="file-check" data-key="' + key + '">' +
         '<button type="button" class="highlight-star' + (f.highlighted ? ' active' : '') + '" data-key="' + key + '" data-highlighted="' + (f.highlighted ? '1' : '') + '" title="' + (f.highlighted ? 'Remove highlight' : 'Highlight this entry') + '">' + (f.highlighted ? '★' : '☆') + '</button>' +
         thumb +
-        '<div class="name">' + (f.highlighted ? '<span class="name-marker">' + nameDisplay + '</span>' : nameDisplay) + '</div>' +
+        '<div class="entry-text">' +
+        '<div class="entry-title' + (title ? '' : ' fallback') + '">' + (f.highlighted ? '<span class="name-marker">' + titleHtml + '</span>' : titleHtml) + '</div>' +
+        caption +
+        sub +
+        '</div>' +
         '</div>' +
         '<div class="file-row-actions">' +
-        linkMeta +
-        caption +
         expiry +
         tagPills +
         addTagSlot +
@@ -2194,7 +2288,7 @@ function render() {
       );
     }).join('');
 
-    return '<div class="group">' + head + rows + '</div>';
+    return '<div class="group t-' + groupType + '">' + head + rows + '</div>';
   }).join('');
 
   groupsEl.querySelectorAll('.file-check').forEach((cb) => {
@@ -2283,10 +2377,16 @@ function render() {
   groupsEl.querySelectorAll('.tag-remove').forEach((btn) => {
     btn.onclick = (e) => removeTag(e.target.dataset.key, e.target.dataset.tag);
   });
-  groupsEl.querySelectorAll('.caption-edit-btn, .caption-add-btn').forEach((btn) => {
-    btn.onclick = (e) => {
-      const container = e.target.closest('.caption');
-      startCaptionEdit(container, e.target.dataset.key, e.target.dataset.caption);
+  groupsEl.querySelectorAll('.caption .caption-add-btn').forEach((btn) => {
+    btn.onclick = () => startCaptionEdit(btn.closest('.caption'), [btn.dataset.key], btn.dataset.caption);
+  });
+  groupsEl.querySelectorAll('.batch-caption-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const groupFiles = byId[btn.dataset.id] || [];
+      const shared = sharedCaption(groupFiles);
+      // Only touch files that carry the batch caption; separately captioned ones keep theirs.
+      const keys = groupFiles.filter((f) => (f.caption || '') === shared).map((f) => f.key);
+      startCaptionEdit(btn.closest('.caption'), keys, shared);
     };
   });
   groupsEl.querySelectorAll('.add-tag-btn').forEach((btn) => {
@@ -2581,45 +2681,68 @@ function removeTag(key, tag) {
     .catch((err) => showBanner(err.message, true));
 }
 
-function startCaptionEdit(container, key, currentCaption) {
-  const f = allFiles.find((x) => x.key === key);
-  const isLink = !!(f && f.linkTarget);
-  const rows = isLink ? 8 : 2;
+function startCaptionEdit(container, keys, currentCaption) {
+  const isLink = keys.every((key) => {
+    const f = allFiles.find((x) => x.key === key);
+    return !!(f && f.linkTarget);
+  });
+  const rows = isLink ? 8 : 3;
   const maxAttr = isLink ? '' : ' maxlength="1000"';
-  const hint = isLink ? '<div class="caption-hint">Long captions are saved as a separate page.</div>' : '';
+  const hint = '<div class="caption-hint">The first line becomes the title.' +
+    (isLink ? ' Long captions are saved as a separate page.' : '') + '</div>';
   container.innerHTML =
-    '<textarea class="caption-input" placeholder="Add a note…" rows="' + rows + '"' + maxAttr + '>' + escapeHtml(currentCaption) + '</textarea>' +
+    '<textarea class="caption-input" placeholder="What is this for?" rows="' + rows + '"' + maxAttr + '>' + escapeHtml(currentCaption) + '</textarea>' +
     hint +
     '<button type="button" class="secondary small caption-save">Save</button>' +
     '<button type="button" class="secondary small caption-cancel">Cancel</button>';
   const input = container.querySelector('.caption-input');
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
-  container.querySelector('.caption-save').onclick = () => saveCaption(key, input.value);
+  const saveBtn = container.querySelector('.caption-save');
+  const save = async () => {
+    if (saveBtn.disabled) return;
+    saveBtn.disabled = true;
+    const failed = await saveCaption(keys, input.value);
+    saveBtn.disabled = false;
+    if (failed) {
+      // Leave the editor open so the text isn't lost and Save can be retried.
+      showBanner('Failed to save caption' + (keys.length > 1 ? ' on ' + failed + ' of ' + keys.length + ' files' : ''), true);
+      return;
+    }
+    showBanner('', false);
+    render();
+  };
+  saveBtn.onclick = save;
   container.querySelector('.caption-cancel').onclick = () => render();
   input.onkeydown = (e) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveCaption(key, input.value); }
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); }
     if (e.key === 'Escape') render();
   };
 }
 
-function saveCaption(key, caption) {
-  fetch('/admin/set-caption', {
-    method: 'POST',
-    headers: Object.assign({ 'content-type': 'application/json' }, authHeaders()),
-    body: JSON.stringify({ key, caption }),
-  })
-    .then((r) => { if (!r.ok) throw new Error('Failed to save caption'); return r.json(); })
-    .then(({ caption: newCaption, captionFull }) => {
+// Saves one caption onto each key; resolves to the number that failed.
+async function saveCaption(keys, caption) {
+  let failed = 0;
+  for (const key of keys) {
+    try {
+      const r = await fetch('/admin/set-caption', {
+        method: 'POST',
+        headers: Object.assign({ 'content-type': 'application/json' }, authHeaders()),
+        body: JSON.stringify({ key, caption }),
+      });
+      if (!r.ok) throw new Error('Failed to save caption');
+      const { caption: newCaption, captionFull } = await r.json();
       const f = allFiles.find((f) => f.key === key);
       if (f) {
         f.caption = newCaption;
         f.captionFull = !!captionFull;
         f.captionUrl = captionFull ? '/caption/' + f.id + '/' + encodeURIComponent(f.name) : null;
       }
-      render();
-    })
-    .catch((err) => showBanner(err.message, true));
+    } catch (err) {
+      failed++;
+    }
+  }
+  return failed;
 }
 
 function startTagAdd(container, key) {
